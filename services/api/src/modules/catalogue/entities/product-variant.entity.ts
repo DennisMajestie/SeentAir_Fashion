@@ -50,6 +50,20 @@ export class ProductVariant {
   imageUrl: string | null;
 
   /**
+   * Actual shipping mass of one unit, in grams. NULL means the variant has no
+   * measured weight yet, so dispatch quotes fall back to a size-class estimate.
+   */
+  @Column({
+    name: 'weight_grams',
+    type: 'numeric',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: numericTransformer,
+  })
+  weightGrams: number | null;
+
+  /**
    * Display status only. Actual stock is ALWAYS derived from the
    * inventory movement ledger, never from this field.
    */

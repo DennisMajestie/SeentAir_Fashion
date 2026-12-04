@@ -2,6 +2,8 @@ import { ConfigService } from '@nestjs/config';
 import { DeliveryMethod } from '../orders/entities/order.entity';
 import { CheckoutShippingService, QuoteStatus } from './checkout-shipping.service';
 import { hintFallbackResolver } from './basket-size-class-resolver';
+import { estimatedWeightResolver } from './basket-weight.resolver';
+import { DeliveryPricingProvider } from './delivery-pricing.provider';
 import { ProductSizeClass } from './shipping-size-class';
 import { ZoneRateProvider } from './zone-rate.provider';
 
@@ -9,6 +11,14 @@ import { ZoneRateProvider } from './zone-rate.provider';
  * The quote rules, exercised against a fake provider so the whole matrix is
  * cheap to check and no rate tables are needed.
  */
+class FakePricing implements DeliveryPricingProvider {
+  rows = new Map<string, { baseFee: number; pricePerKg: number }>();
+
+  async findByZone(zone: string) {
+    return this.rows.get(zone) ?? null;
+  }
+}
+
 class FakeProvider implements ZoneRateProvider {
   zones = new Map<string, { id: string; name: string; stateKey: string; state: string }>();
   rates: { zoneId: string; sizeClass: ProductSizeClass; method: DeliveryMethod; fee: number }[] = [];
@@ -27,6 +37,7 @@ class FakeProvider implements ZoneRateProvider {
 
 function harness(settings: Record<string, unknown>) {
   const provider = new FakeProvider();
+  const pricing = new FakePricing();
   const config = { get: (key: string) => (key === 'auth.secret' ? 'test-secret' : undefined) };
     const service = new CheckoutShippingService(
       provider as ZoneRateProvider,
@@ -35,8 +46,10 @@ function harness(settings: Record<string, unknown>) {
       // Quotes are persisted so an order can consume one exactly once.
       { create: (v: unknown) => v, save: async (v: unknown) => ({ id: 'q1', ...(v as object) }) } as never,
       hintFallbackResolver(),
+      estimatedWeightResolver(),
+      pricing,
     );
-  return { provider, service };
+  return { provider, pricing, service };
 }
 
 const shippingOn = {
@@ -261,6 +274,84 @@ describe('checkout shipping quote', () => {
       );
       expect(result.status).toBe(QuoteStatus.EMPTY);
       expect(result.feeKobo).toBe(0);
+    });
+  });
+
+  describe('weight-based dispatch', () => {
+    function weightHarness() {
+      const h = harness(shippingOn);
+      h.provider.zones.set('lag', {
+        id: 'z1',
+        name: 'South West',
+        stateKey: 'lag',
+        state: 'Lagos',
+      });
+      h.pricing.rows.set('South West', { baseFee: 1000, pricePerKg: 500 });
+      return h;
+    }
+
+    it('scales the fee with quantity instead of charging one flat band rate', async () => {
+      const { service } = weightHarness();
+      const line = { variantId: 'v1', sizeClass: 'medium', quantity: 1, unitPrice: 5000 };
+      const single = await service.quote(
+        { state: 'Lagos', lines: [line], method: DeliveryMethod.FREIGHT, subtotal: 5000 },
+        null,
+        NOW,
+      );
+      const bulk = await service.quote(
+        { state: 'Lagos', lines: [{ ...line, quantity: 20 }], method: DeliveryMethod.FREIGHT, subtotal: 100000 },
+        null,
+        NOW,
+      );
+      expect(single.weightKg).toBe(1);
+      expect(single.feeKobo).toBe(150000);
+      expect(bulk.weightKg).toBe(20);
+      expect(bulk.feeKobo).toBe(1100000);
+      expect(single.pricingMode).toBe('weight');
+      expect(single.estimated).toBe(true);
+    });
+
+    it('marks a quote from measured weights as not estimated', async () => {
+      const { service } = weightHarness();
+      (service as unknown as { weights: { resolve: () => Promise<unknown> } }).weights = {
+        resolve: async () => ({ grams: 2500, estimated: false }),
+      };
+      const result = await service.quote(
+        {
+          state: 'Lagos',
+          lines: [{ variantId: 'v1', quantity: 1, unitPrice: 5000 }],
+          method: DeliveryMethod.FREIGHT,
+          subtotal: 5000,
+        },
+        null,
+        NOW,
+      );
+      expect(result.weightKg).toBe(2.5);
+      expect(result.feeKobo).toBe(225000);
+      expect(result.estimated).toBe(false);
+    });
+
+    it('keeps pickup free and on the band rate', async () => {
+      const { service, provider } = weightHarness();
+      provider.rates.push({
+        zoneId: 'z1',
+        sizeClass: ProductSizeClass.MEDIUM,
+        method: DeliveryMethod.PICKUP,
+        fee: 0,
+      });
+      const result = await service.quote(
+        {
+          state: 'Lagos',
+          lines: [{ variantId: 'v1', sizeClass: 'medium', quantity: 20, unitPrice: 5000 }],
+          method: DeliveryMethod.PICKUP,
+          subtotal: 100000,
+        },
+        null,
+        NOW,
+      );
+      expect(result.status).toBe(QuoteStatus.QUOTED);
+      expect(result.feeKobo).toBe(0);
+      expect(result.pricingMode).toBe('band');
     });
   });
 });

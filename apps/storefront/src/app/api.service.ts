@@ -117,6 +117,11 @@ export interface DeliveryQuote {
   feeKobo: number;
   estimate: string;
   freeDeliveryApplied: boolean;
+  /** Total basket mass in kg; bulk orders are charged per kg. */
+  weightKg?: number | null;
+  pricingMode?: 'weight' | 'band' | null;
+  /** True when mass came from a size-class estimate rather than a measured SKU. */
+  estimated?: boolean;
   quoteId?: string;
   expiresAt?: string;
 }

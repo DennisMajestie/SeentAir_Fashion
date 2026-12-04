@@ -261,6 +261,7 @@ export class CatalogueService {
       sku: dto.sku,
       priceOverride: dto.priceOverride ?? null,
       imageUrl: dto.imageUrl ?? null,
+      weightGrams: dto.weightGrams ?? null,
       availabilityStatus: dto.availabilityStatus,
       fitNote: dto.fitNote ?? null,
       patternGeometry: dto.patternGeometry ?? null,
@@ -275,6 +276,7 @@ export class CatalogueService {
     const variant = await this.findVariantById(variantId);
     if (dto.size !== undefined) variant.size = dto.size;
     if (dto.colour !== undefined) variant.colour = dto.colour;
+    if (dto.weightGrams !== undefined) variant.weightGrams = dto.weightGrams;
     // Per-colour photo; when unset the product's primary image is shown instead.
     if (dto.imageUrl !== undefined) variant.imageUrl = dto.imageUrl;
     if (dto.availabilityStatus !== undefined) variant.availabilityStatus = dto.availabilityStatus;

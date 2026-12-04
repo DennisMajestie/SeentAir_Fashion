@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ApprovalActionType, RoleName } from '../../common/enums';
 import { AuthenticatedUser } from '../../common/interfaces';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -14,6 +14,7 @@ import { AvailabilityStatus } from '../catalogue/entities/product-variant.entity
 import { CatalogueService } from '../catalogue/catalogue.service';
 import { InventoryItemType } from '../inventory/inventory-movement.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { OrderCheckoutShipping } from '../checkout-shipping/entities/order-checkout-shipping.entity';
 import { CUSTOMER_AWAITING_STOCK } from '../orders/customer-status';
 import { Order, OrderChannel, OrderStatus } from '../orders/entities/order.entity';
 import { Payment, PaymentRecordStatus } from '../orders/entities/payment.entity';
@@ -338,6 +339,15 @@ export class WholesaleService {
       skip: (page - 1) * limit,
       take: limit,
     });
+    // Freight is frozen on the order's shipping snapshot, so showing it on an
+    // invoice never re-derives what the buyer already paid.
+    const shipping = orders.length
+      ? await this.orderRepo.manager.getRepository(OrderCheckoutShipping).find({
+          where: { orderId: In(orders.map((o) => o.id)) },
+          select: { orderId: true, deliveryFee: true },
+        })
+      : [];
+    const feeByOrder = new Map(shipping.map((row) => [row.orderId, Number(row.deliveryFee) || 0]));
     const data = await Promise.all(
       orders.map(async (order) => {
         const payments = await this.paymentRepo.find({
@@ -353,6 +363,7 @@ export class WholesaleService {
             order.status === OrderStatus.STOCK_EXCEPTION ? CUSTOMER_AWAITING_STOCK : order.status,
           paymentStatus: order.paymentStatus,
           totalAmount: order.totalAmount,
+          deliveryFee: feeByOrder.get(order.id) ?? null,
           items: order.items.map((i) => ({
             sku: i.variant.sku,
             quantity: i.quantity,

@@ -57,6 +57,14 @@ export class CheckoutShippingQuote {
   @Column({ type: 'jsonb' })
   cart: { variantId: string; quantity: number; unitPriceKobo: number }[];
 
+  /** Total basket mass in grams at quote time, so the fee can be re-checked. */
+  @Column({ name: 'weight_grams', type: 'numeric', precision: 10, scale: 2, nullable: true, transformer: numericTransformer })
+  weightGrams: number | null;
+
+  /** Which rule priced this quote: measured/estimated weight or a size band. */
+  @Column({ name: 'pricing_mode', type: 'varchar', nullable: true })
+  pricingMode: 'weight' | 'band' | null;
+
   @Column({ name: 'settings_version', type: 'jsonb', nullable: true })
   settingsVersion: Record<string, unknown> | null;
 

@@ -10,10 +10,16 @@ import { CheckoutShippingQuote } from './entities/checkout-shipping-quote.entity
 import { matchState, stateNameFor } from './nigerian-states';
 import { signQuoteToken } from './quote-token';
 import { BASKET_SIZE_CLASS_RESOLVER, BasketSizeClassResolver } from './basket-size-class-resolver';
+import { BASKET_WEIGHT_RESOLVER, BasketWeightResolver } from './basket-weight.resolver';
+import {
+  DELIVERY_PRICING_PROVIDER,
+  DeliveryPricingProvider,
+} from './delivery-pricing.provider';
 import { ProductSizeClass } from './shipping-size-class';
 import { ZoneRateProvider } from './zone-rate.provider';
 
 export const ZONE_RATE_PROVIDER = 'ZONE_RATE_PROVIDER';
+
 
 /**
  * Why a quote is what it is. Every outcome is explicit: an address we do not
@@ -60,6 +66,13 @@ export interface QuoteOption {
   /** A short, shopper-readable summary. */
   estimate: string;
   freeDeliveryApplied: boolean;
+  /** Total basket mass in kg. Powers per-kg pricing for bulk orders. */
+  weightKg: number | null;
+  /** `weight` when charged per kg, `band` for the flat size-class fallback. */
+  pricingMode: 'weight' | 'band' | null;
+  /** True when the mass came from a size-class estimate rather than a measured SKU. */
+  estimated: boolean;
+
   /** Present only when status is QUOTED. */
   quoteToken?: string;
   /** Stored quote id. Present only when status is QUOTED. */
@@ -86,7 +99,10 @@ export class CheckoutShippingService {
     private readonly quoteRepo: Repository<CheckoutShippingQuote>,
     @Inject(BASKET_SIZE_CLASS_RESOLVER)
     private readonly resolver: BasketSizeClassResolver,
+    @Inject(BASKET_WEIGHT_RESOLVER) private readonly weights: BasketWeightResolver,
+    @Inject(DELIVERY_PRICING_PROVIDER) private readonly pricing: DeliveryPricingProvider,
   ) {}
+
 
   private get signingSecret(): string {
     return (
@@ -134,8 +150,16 @@ export class CheckoutShippingService {
       };
     }
 
+    // Mass comes from the catalogue and is multiplied by quantity, so a 20-piece
+    // wholesale order no longer pays the same flat fee as a single garment.
+    const weight = await this.weights.resolve(request.lines ?? []);
+    const weightKg = Math.round((weight.grams / 1000) * 1000) / 1000;
+    const weightRate =
+      request.method === DeliveryMethod.FREIGHT
+        ? await this.pricing.findByZone(zone.name)
+        : null;
     const rate = await this.provider.findRate(zone.id, sizeClass, request.method, now);
-    if (!rate) {
+    if (!rate && !weightRate) {
       return {
         ...this.blank(request),
         status: QuoteStatus.NO_RATE,
@@ -146,10 +170,18 @@ export class CheckoutShippingService {
       };
     }
 
-    const feeKobo = toKobo(rate.fee);
+    // Weight rates are the documented rule (base + per kg). The size-band rate
+    // stays as a fallback for zones an operator has not priced per kg yet.
+    const useWeight = !!weightRate && weight.grams > 0;
+    const pricingMode: 'weight' | 'band' = useWeight ? 'weight' : 'band';
+    const deliveryFee = useWeight
+      ? Math.round((weightRate!.baseFee + weightRate!.pricePerKg * weightKg) * 100) / 100
+      : rate!.fee;
+    const feeKobo = toKobo(deliveryFee);
     const totals = computeTotals({
       lines: [{ unitPrice: request.subtotal, quantity: 1 }],
-      deliveryFee: rate.fee,
+      deliveryFee,
+
       settings: {
         vatEnabled: settings.vatEnabled,
         vatRatePercent: settings.vatRatePercent,
@@ -186,7 +218,10 @@ export class CheckoutShippingService {
         method: request.method,
         sizeClass,
         fee: payableKobo / 100,
+        weightGrams: weight.grams,
+        pricingMode,
         subtotal: request.subtotal,
+
         total: totals.total,
         cart: (request.lines ?? []).map((l) => ({
           variantId: l.variantId ?? '',
@@ -219,7 +254,11 @@ export class CheckoutShippingService {
           ? 'Free delivery applied.'
           : `Delivery to ${zone.state}: ${(payableKobo / 100).toFixed(2)}.`,
       freeDeliveryApplied: totals.deliveryWaived > 0,
+      weightKg,
+      pricingMode,
+      estimated: weight.estimated || pricingMode === 'band',
       quoteToken,
+
       expiresAt,
     };
   }
@@ -232,8 +271,12 @@ export class CheckoutShippingService {
       stateName: null,
       feeKobo: 0,
       freeDeliveryApplied: false,
+      weightKg: null,
+      pricingMode: null,
+      estimated: false,
     };
   }
+
 
   private notApplicable(request: QuoteRequest, estimate: string): QuoteOption {
     return { ...this.blank(request), status: QuoteStatus.NOT_APPLICABLE, estimate };

@@ -21,6 +21,7 @@ function invoice(
     status,
     paymentStatus,
     totalAmount: 120000,
+    deliveryFee: null,
     createdAt,
     items: [
       { sku: `SKU-${id}`, quantity: 4, unitPrice: 20000, lineTotal: 80000 },

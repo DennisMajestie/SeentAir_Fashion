@@ -15,6 +15,7 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
     status: 'order_received',
     paymentStatus: 'unpaid',
     totalAmount: 120000,
+    deliveryFee: null,
     items: [{ sku: 'SE-TEE-BLK-L', quantity: 4, unitPrice: 30000, lineTotal: 120000 }],
     payments: [],
     ...overrides,

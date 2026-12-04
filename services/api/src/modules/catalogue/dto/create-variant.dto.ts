@@ -32,6 +32,12 @@ export class CreateVariantDto {
   @IsUrl({ require_tld: false })
   imageUrl?: string;
 
+  /** Measured mass of one unit in grams; dispatch quotes scale this by quantity. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  weightGrams?: number;
+
   @IsOptional()
   @IsEnum(AvailabilityStatus)
   availabilityStatus?: AvailabilityStatus;

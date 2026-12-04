@@ -196,7 +196,7 @@ describe('WholesaleService.pricing - catalogue projection', () => {
 });
 
 describe('WholesaleService.invoices - customer projection', () => {
-  const buildInvoices = (status: OrderStatus) => {
+  const buildInvoices = (status: OrderStatus, deliveryFee: number | null = null) => {
     const accountRepo = {
       findOne: jest.fn(async () => ({ id: 'a1', status: 'approved', tier: null })),
     };
@@ -212,10 +212,18 @@ describe('WholesaleService.invoices - customer projection', () => {
             items: [],
           },
         ],
-        1,
-      ]),
+         1,
+       ]),
+      manager: {
+        getRepository: jest.fn(() => ({
+          find: jest.fn(async () =>
+            deliveryFee === null ? [] : [{ orderId: 'o1', deliveryFee }],
+          ),
+        })),
+      },
     };
     const paymentRepo = { find: jest.fn(async () => []) };
+
     return new WholesaleService(
       accountRepo as never,
       { find: jest.fn() } as never,
@@ -238,5 +246,10 @@ describe('WholesaleService.invoices - customer projection', () => {
   it('leaves an ordinary status untouched', async () => {
     const res = await buildInvoices(OrderStatus.ORDER_RECEIVED).invoices(buyer);
     expect(res.data[0].status).toBe(OrderStatus.ORDER_RECEIVED);
+  });
+
+  it('shows the frozen freight charge on the invoice', async () => {
+    const res = await buildInvoices(OrderStatus.ORDER_RECEIVED, 4500).invoices(buyer);
+    expect(res.data[0].deliveryFee).toBe(4500);
   });
 });

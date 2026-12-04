@@ -438,6 +438,14 @@ const NIGERIAN_STATES = [
             <span class="muted">Choose a state to see delivery</span>
           }
         </div>
+        @if (deliveryQuote(); as d) {
+          @if (d.status === 'quoted' && d.weightKg) {
+            <div class="matrix-row muted">
+              <span>Dispatch weight</span>
+              <span>{{ d.weightKg }} kg{{ d.estimated ? ' · estimated' : '' }}</span>
+            </div>
+          }
+        }
           @if (api.isLoggedIn && coupons.enabled()) {
             <div class="coupon-card">
               @if (coupons.applied(); as c) {

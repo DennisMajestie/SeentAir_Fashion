@@ -19,6 +19,8 @@ function quote(over: Partial<CheckoutShippingQuote> = {}): CheckoutShippingQuote
     subtotal: 20000,
     total: 22500,
     cart: [{ variantId: 'v1', quantity: 2, unitPriceKobo: 1000000 }],
+    weightGrams: null,
+    pricingMode: null,
     settingsVersion: null,
     expiresAt: LATER,
     orderId: null,
@@ -32,6 +34,7 @@ function quote(over: Partial<CheckoutShippingQuote> = {}): CheckoutShippingQuote
 function harness(
   stored: CheckoutShippingQuote | null = quote(),
   bands: ProductSizeClass[] = [ProductSizeClass.MEDIUM],
+  grams = 2000,
 ) {
   const svc = new QuoteVerificationService(
     {
@@ -39,6 +42,7 @@ function harness(
     } as never,
     // Catalogue ground truth is faked; the last entry is the resolved band.
     { heaviest: async () => bands[bands.length - 1] } as never,
+    { resolve: async () => ({ grams, estimated: false }) } as never,
   );
   const input = {
     quoteId: 'q1',
@@ -113,6 +117,15 @@ describe('quote verification', () => {
 
     it('QUOTE_STALE when the catalogue re-classifies the basket to a heavier band', async () => {
       const { svc, input } = harness(quote(), [ProductSizeClass.HEAVY]);
+      expect(await codeOf(svc.verify(input))).toBe(QuoteErrorCode.STALE);
+    });
+
+    it('QUOTE_STALE when a measured SKU changes weight after quoting', async () => {
+      const { svc, input } = harness(
+        quote({ weightGrams: 2000, pricingMode: 'weight' }),
+        [ProductSizeClass.MEDIUM],
+        3000,
+      );
       expect(await codeOf(svc.verify(input))).toBe(QuoteErrorCode.STALE);
     });
 

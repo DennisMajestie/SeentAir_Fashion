@@ -311,6 +311,14 @@ const NIGERIAN_STATES = [
                     <span class="font-mono text-light-primary">Confirmed on invoice</span>
                   </div>
                 }
+                @if (deliveryQuote()?.weightKg) {
+                  <div class="flex justify-between text-light-secondary">
+                    <span>Dispatch weight</span>
+                    <span class="font-mono">
+                      {{ deliveryQuote()?.weightKg }} kg{{ deliveryQuote()?.estimated ? ' · estimated' : '' }}
+                    </span>
+                  </div>
+                }
                 <div class="pt-2 border-t border-border flex justify-between items-baseline font-bold">
                   <span class="text-light-primary text-[15px]">Total Payable (100% Upfront)</span>
                   <span class="font-mono text-[18px] text-accent">{{ totalDue() | seMoney: 2 }}</span>

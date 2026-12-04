@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsObject, IsUrl, IsEnum } from 'class-validator';
+import { IsEnum, IsNumber, IsObject, IsOptional, IsString, IsUrl, Min } from 'class-validator';
 import { AvailabilityStatus } from '../entities/product-variant.entity';
 
 export class UpdateVariantDto {
@@ -9,6 +9,12 @@ export class UpdateVariantDto {
   @IsOptional()
   @IsString()
   colour?: string;
+
+  /** Measured mass of one unit in grams; null clears a previously measured value. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  weightGrams?: number | null;
 
   /** Per-colour photo. When unset, the product's primary image is shown instead. */
   @IsOptional()

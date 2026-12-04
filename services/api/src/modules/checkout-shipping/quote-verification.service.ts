@@ -6,6 +6,7 @@ import { DeliveryMethod } from '../orders/entities/order.entity';
 import { CheckoutShippingQuote } from './entities/checkout-shipping-quote.entity';
 import { isKnownStateKey } from './nigerian-states';
 import { BASKET_SIZE_CLASS_RESOLVER, BasketSizeClassResolver } from './basket-size-class-resolver';
+import { BASKET_WEIGHT_RESOLVER, BasketWeightResolver } from './basket-weight.resolver';
 
 /**
  * Stable reasons an order cannot be created against a quote.
@@ -69,6 +70,7 @@ export class QuoteVerificationService {
     private readonly quotes: Repository<CheckoutShippingQuote>,
     @Inject(BASKET_SIZE_CLASS_RESOLVER)
     private readonly resolver: BasketSizeClassResolver,
+    @Inject(BASKET_WEIGHT_RESOLVER) private readonly weights: BasketWeightResolver,
   ) {}
 
   async verify(input: VerifyInput): Promise<CheckoutShippingQuote> {
@@ -149,6 +151,19 @@ export class QuoteVerificationService {
         QuoteErrorCode.STALE,
         'Delivery classification changed since that quote. Please request a new one.',
       );
+    }
+
+    // The same applies to measured mass: an SKU edited to a different weight
+    // between quote and checkout must not ride the old per-kg fee. Quotes made
+    // before weight was stored have nothing to compare and stay valid.
+    if (quote.weightGrams !== null && quote.weightGrams !== undefined) {
+      const weight = await this.weights.resolve(input.lines ?? []);
+      if (Math.abs(quote.weightGrams - weight.grams) > 1) {
+        throw new QuoteRejected(
+          QuoteErrorCode.STALE,
+          'Dispatch weight changed since that quote. Please request a new one.',
+        );
+      }
     }
 
     return quote;

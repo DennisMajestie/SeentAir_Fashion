@@ -5,6 +5,8 @@ import { CheckoutShippingZoneState } from '../../modules/checkout-shipping/entit
 import { CheckoutShippingRate } from '../../modules/checkout-shipping/entities/checkout-shipping-rate.entity';
 import { DeliveryMethod } from '../../modules/orders/entities/order.entity';
 import { ProductSizeClass } from '../../modules/checkout-shipping/shipping-size-class';
+import { ESTIMATED_WEIGHT_GRAMS } from '../../modules/checkout-shipping/basket-weight.resolver';
+import { DeliveryPricing } from '../../modules/logistics/entities/delivery-pricing.entity';
 import { NIGERIAN_STATES } from '../../modules/checkout-shipping/nigerian-states';
 import { safeErrorMessage } from '../tools/db-tooling';
 import { assertSafeSeedEnvironment } from './seed-safety';
@@ -165,9 +167,32 @@ async function seedShippingData(): Promise<void> {
     console.log(`${zone.name}: freight light/medium/heavy ${fees.light}/${fees.medium}/${fees.heavy}, pickup 0`);
   }
 
+  // --- Weight pricing ---
+  // Derive a base + per-kg row from the band fees so checkout can scale bulk
+  // orders immediately. Existing rows are operator-owned and are never
+  // overwritten by a seed.
+  const pricingRepo = AppDataSource.getRepository(DeliveryPricing);
+  let createdPricing = 0;
+  for (const zone of ALL_ZONES) {
+    const fees = FREIGHT_FEES[zone.name];
+    if (!fees) continue;
+    const existing = await pricingRepo.findOne({ where: { zone: zone.name } });
+    if (existing) continue;
+    const lightKg = ESTIMATED_WEIGHT_GRAMS[ProductSizeClass.LIGHT] / 1000;
+    const heavyKg = ESTIMATED_WEIGHT_GRAMS[ProductSizeClass.HEAVY] / 1000;
+    const pricePerKg =
+      Math.round(((fees.heavy - fees.light) / (heavyKg - lightKg)) * 100) / 100;
+    const baseFee = Math.round((fees.light - pricePerKg * lightKg) * 100) / 100;
+    await pricingRepo.save(
+      pricingRepo.create({ zone: zone.name, baseFee, pricePerKg }),
+    );
+    createdPricing += 1;
+  }
+
   console.log(
     `Done. ${ZONES.length} zones, ${createdZones} created, ${createdStates} states added, ${renamedStates} names corrected. ` +
-      `Rates: ${createdRates} created, ${changedRates} re-versioned, ${unchangedRates} already correct.`,
+      `Rates: ${createdRates} created, ${changedRates} re-versioned, ${unchangedRates} already correct. ` +
+      `Weight pricing: ${createdPricing} rows created.`,
   );
 }
 

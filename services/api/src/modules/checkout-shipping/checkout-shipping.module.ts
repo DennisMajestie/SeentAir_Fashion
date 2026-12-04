@@ -18,6 +18,16 @@ import {
   ProductCatalogueSizeClassResolver,
 } from './basket-size-class-resolver';
 import { ProductVariant } from '../catalogue/entities/product-variant.entity';
+import { DeliveryPricing } from '../logistics/entities/delivery-pricing.entity';
+import {
+  BASKET_WEIGHT_RESOLVER,
+  ProductCatalogueWeightResolver,
+} from './basket-weight.resolver';
+import {
+  DELIVERY_PRICING_PROVIDER,
+  DatabaseDeliveryPricingProvider,
+} from './delivery-pricing.provider';
+
 
 /**
  * Customer-facing delivery pricing, kept separate from the internal logistics
@@ -33,7 +43,9 @@ import { ProductVariant } from '../catalogue/entities/product-variant.entity';
       CheckoutShippingQuote,
       OrderCheckoutShipping,
       ProductVariant,
+      DeliveryPricing,
     ]),
+
     PlatformSettingsModule,
     AuditModule,
   ],
@@ -44,7 +56,10 @@ import { ProductVariant } from '../catalogue/entities/product-variant.entity';
     QuoteVerificationService,
     { provide: ZONE_RATE_PROVIDER, useClass: DatabaseZoneRateProvider },
     { provide: BASKET_SIZE_CLASS_RESOLVER, useClass: ProductCatalogueSizeClassResolver },
+    { provide: BASKET_WEIGHT_RESOLVER, useClass: ProductCatalogueWeightResolver },
+    { provide: DELIVERY_PRICING_PROVIDER, useClass: DatabaseDeliveryPricingProvider },
   ],
+
   exports: [CheckoutShippingService, QuoteVerificationService, TypeOrmModule],
 })
 export class CheckoutShippingModule {}

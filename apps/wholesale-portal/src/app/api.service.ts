@@ -18,6 +18,11 @@ export interface DeliveryQuote {
   feeKobo: number;
   estimate: string;
   freeDeliveryApplied: boolean;
+  /** Total basket mass in kg; bulk orders are charged per kg. */
+  weightKg?: number | null;
+  pricingMode?: 'weight' | 'band' | null;
+  /** True when mass came from a size-class estimate rather than a measured SKU. */
+  estimated?: boolean;
   quoteId?: string;
   expiresAt?: string;
 }
@@ -81,6 +86,8 @@ export interface Invoice {
   status: string;
   paymentStatus: string;
   totalAmount: number;
+  /** Frozen freight charge from the order's shipping snapshot; null when never priced. */
+  deliveryFee: number | null;
   items: Array<{ sku: string; quantity: number; unitPrice: number; lineTotal: number }>;
   payments: Array<{ id: string; method: string; amount: number; date: string }>;
 }

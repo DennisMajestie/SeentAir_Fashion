@@ -115,6 +115,12 @@ import { pill } from '../status-pill';
                   <span>Wholesale tier rate</span>
                   <span class="font-mono text-light-primary">Reflected in unit prices</span>
                 </div>
+                <div class="flex justify-between text-light-secondary">
+                  <span>Freight &amp; Handling</span>
+                  <span class="font-mono text-light-primary">
+                    {{ inv.deliveryFee === null ? 'Not charged' : (inv.deliveryFee | seMoney: 2) }}
+                  </span>
+                </div>
                 <div class="pt-2 border-t border-border flex justify-between items-baseline font-bold" [attr.data-kv]="totalLabel(inv)">
                   <span class="text-light-primary text-[15px]">{{ totalLabel(inv) }}</span>
                   <span class="font-mono text-[20px] text-accent">{{ inv.totalAmount | seMoney: 2 }}</span>
