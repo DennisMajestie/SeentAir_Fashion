@@ -959,7 +959,7 @@ export class AnalyticsService {
               'paid' AS payment_status,
               l.amount AS total_amount
        FROM ledger_entries l
-       LEFT JOIN custom_order_requests r ON r.id = l.reference_id
+       LEFT JOIN custom_order_requests r ON r.id::text = l.reference_id
        WHERE l.type = 'sale'
          AND l.category = $3
          AND l.entry_date >= $1
